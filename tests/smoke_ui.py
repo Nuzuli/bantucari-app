@@ -2,8 +2,9 @@
 
 WAJIB lolos sebelum rilis: py_compile tidak menangkap kesalahan tipe
 properti Kivy (background_down StringProperty dll). Menguji kontrol
-utama: isi form -> poster + PNG, checklist + persistensi, broadcast
-+ salin, catatan tambah/hapus.
+utama: isi form -> poster + PNG, foto galeri (fallback tanpa plyer,
+foto dummy ikut di PNG, hapus foto), checklist + persistensi,
+broadcast + salin, catatan tambah/hapus.
 """
 import json
 import os
@@ -89,6 +90,65 @@ try:
     assert size > 15000, size
     print(f"POSTER OK: PNG {size} bytes di {poster_png}")
     print("STATUS:", app.poster_status.text.splitlines()[0])
+
+    # Foto: jalur tanpa foto sudah terbukti di atas. Pemilih foto di
+    # headless tidak ada plyer -> harus gagal aman dengan pesan.
+    assert app._on_pick_photo() is False
+    assert "tidak tersedia" in app.photo_status.text, app.photo_status.text
+    print("FOTO FALLBACK OK:", app.photo_status.text.splitlines()[0])
+
+    # Foto dummy magenta pekat (PNG dibuat stdlib, tanpa PIL)
+    import struct
+    import zlib
+    def _png_chunk(tag, data):
+        chunk = struct.pack(">I", len(data)) + tag + data
+        return chunk + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    _w = _h = 240
+    _raw = b"".join(b"\x00" + bytes((255, 0, 255)) * _w for _ in range(_h))
+    dummy_photo = os.path.join(_tmpdir, "foto-dummy.png")
+    with open(dummy_photo, "wb") as handle:
+        handle.write(b"\x89PNG\r\n\x1a\n")
+        handle.write(_png_chunk(b"IHDR", struct.pack(">IIBBBBB", _w, _h, 8, 2, 0, 0, 0)))
+        handle.write(_png_chunk(b"IDAT", zlib.compress(_raw)))
+        handle.write(_png_chunk(b"IEND", b""))
+    assert app._set_photo_from_path(dummy_photo) is True, app.photo_status.text
+    assert app.photo_path and os.path.isfile(app.photo_path)
+    assert os.path.basename(app.photo_path).startswith("foto-poster")
+    assert app.poster.photo_image.source == app.photo_path
+    assert app.poster.photo_label.text == ""
+    for _ in range(10):
+        EventLoop.idle()
+    print("FOTO PASANG OK:", app.photo_path)
+
+    # Poster dengan foto: PNG ekspor harus mengandung magenta dummy
+    assert app._on_make_poster() is True, app.poster_status.text
+    deadline = time.time() + 0.8
+    while time.time() < deadline:
+        EventLoop.idle()
+        time.sleep(0.02)
+    for _ in range(10):
+        EventLoop.idle()
+    from kivy.core.image import Image as CoreImage
+    tex = CoreImage(poster_png).texture
+    pixels = tex.pixels
+    magenta = 0
+    for i in range(0, len(pixels) - 3, 4):
+        if pixels[i] > 200 and pixels[i + 1] < 80 and pixels[i + 2] > 200:
+            magenta += 1
+    assert magenta > 5000, f"foto dummy tidak tergambar di PNG (magenta={magenta})"
+    print(f"FOTO DI PNG OK: {magenta} piksel magenta foto dummy")
+    assert "foto sudah ikut" in app.poster_status.text, app.poster_status.text
+
+    # Foto tersimpan di JSON; hapus foto mengosongkan area FOTO
+    with open(_data_path, encoding="utf-8") as handle:
+        assert json.load(handle)["photo_path"] == app.photo_path
+    assert app._on_clear_photo() is True
+    assert app.photo_path == "" and app.poster.photo_image.source == ""
+    assert "FOTO" in app.poster.photo_label.text
+    # Berkas foto yang tidak ada: gagal aman, bukan crash
+    assert app._set_photo_from_path("/tidak/ada/foto.jpg") is False
+    assert "tidak bisa dibaca" in app.photo_status.text
+    print("FOTO HAPUS+GAGAL-AMAN OK")
 
     # Checklist: centang -> tersimpan -> muat ulang dari JSON
     app._show_tab("langkah")

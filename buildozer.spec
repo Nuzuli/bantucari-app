@@ -19,15 +19,16 @@ source.include_exts = py,png,jpg,kv,atlas
 source.exclude_dirs = tests, .git, .github, venv, .venv
 
 # Versi aplikasi
-version = 0.1.0
+version = 0.1.1
 
 # Ikon aplikasi
 icon.filename = icon.png
 
-# Kebutuhan Python — hanya pustaka standar + kivy. TIDAK ada certifi:
-# aplikasi ini 100% lokal/offline, tidak ada panggilan jaringan sama
-# sekali, jadi juga TIDAK meminta izin INTERNET.
-requirements = python3,kivy
+# Kebutuhan Python — pustaka standar + kivy + plyer (pemilih foto
+# dari galeri). TIDAK ada certifi: aplikasi ini 100% lokal/offline,
+# tidak ada panggilan jaringan sama sekali, jadi juga TIDAK meminta
+# izin INTERNET.
+requirements = python3,kivy,plyer
 
 # Orientasi layar: tegak (portrait)
 orientation = portrait
@@ -43,10 +44,14 @@ fullscreen = 0
 # accept_sdk_license jadi False (sdkmanager berhenti di prompt lisensi
 # saat build di GitHub Actions) dan izin tidak terbaca.
 
-# Izin Android yang diminta aplikasi: tidak ada.
-# (Tidak ada INTERNET — semua data hanya tersimpan lokal di HP.
-#  Bukan pelacak orang.)
-android.permissions =
+# Izin Android yang diminta aplikasi: hanya membaca gambar, untuk
+# memilih foto orang hilang dari galeri (v0.1.1).
+# - READ_MEDIA_IMAGES: Android 13+ (API 33), izin gambar modern.
+# - READ_EXTERNAL_STORAGE: Android lama (<13) yang belum mengenal
+#   READ_MEDIA_IMAGES; di Android 13+ izin ini tidak berpengaruh.
+# Tidak ada INTERNET — foto terpilih disalin ke penyimpanan privat
+# aplikasi dan tidak pernah dikirim ke mana pun. Bukan pelacak orang.
+android.permissions = READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
 
 # API level
 android.api = 33

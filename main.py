@@ -1,13 +1,15 @@
-"""BantuCari — aplikasi Android (Kivy) v0.1.0.
+"""BantuCari — aplikasi Android (Kivy) v0.1.1.
 
 Membantu keluarga saat kerabat/teman hilang: buat poster orang
 hilang, checklist langkah, teks broadcast siap salin, dan catatan
 pencarian. 100% lokal/offline: tanpa izin INTERNET, tanpa akun,
 tanpa pelacakan orang lain. Semua data hanya tersimpan di HP ini.
 
-Keterbatasan jujur v0.1.0: belum ada pemilih foto. Poster menyediakan
-area foto yang menonjol sebagai penanda tempat; pemilih foto dari
-galeri direncanakan untuk versi berikutnya.
+v0.1.1: foto orang hilang bisa dipilih dari galeri (plyer
+filechooser di Android) dan ikut tergambar di PNG poster. Bila
+pemilih foto tidak tersedia atau izin ditolak, aplikasi tetap jalan
+dengan area foto sebagai penanda tempat (tidak crash). Foto terpilih
+disalin ke penyimpanan privat aplikasi supaya tetap bisa dipakai.
 
 Pelajaran Kivy yang dipatuhi di sini:
 - background_down adalah StringProperty (jalur gambar): isi "" saja,
@@ -21,6 +23,7 @@ Pelajaran Kivy yang dipatuhi di sini:
 
 import json
 import os
+import shutil
 from datetime import datetime
 
 from kivy.app import App
@@ -31,6 +34,8 @@ from kivy.graphics import Color, Rectangle
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
+from kivy.uix.image import Image as KivyImage
+from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
@@ -163,15 +168,20 @@ class PosterPreview(BoxLayout):
         header.add_widget(self.header_label)
         self.add_widget(header)
 
-        # Area foto: v0.1.0 belum punya pemilih foto (jujur, tidak
-        # dipalsukan). Kotak ini penanda tempat foto di poster.
-        photo_box = BoxLayout(orientation="vertical", size_hint_y=None,
-                              height="190dp")
+        # Area foto: foto terpilih dari galeri tampil di sini dan ikut
+        # tergambar saat poster diekspor ke PNG. Tanpa foto, area ini
+        # penanda tempat bertuliskan FOTO.
+        photo_box = RelativeLayout(size_hint_y=None, height="230dp")
         _paint_background(photo_box, PLACEHOLDER_GREY)
+        self.photo_image = KivyImage(
+            source="", allow_stretch=True, keep_ratio=True,
+            size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
+        photo_box.add_widget(self.photo_image)
         self.photo_label = Label(
-            text="FOTO\n\n(area foto - pemilih foto\nmenyusul di versi berikutnya)",
+            text="FOTO\n\n(ketuk Pilih Foto dari Galeri\ndi atas untuk memasang foto)",
             font_size="17sp", bold=True, color=TEXT_BLACK,
-            halign="center", valign="middle")
+            halign="center", valign="middle",
+            size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
         photo_box.add_widget(self.photo_label)
         self.add_widget(photo_box)
 
@@ -183,6 +193,25 @@ class PosterPreview(BoxLayout):
         self.contact_label = _wrap_label("", "20sp", RED, bold=True,
                                          halign="center")
         self.add_widget(self.contact_label)
+
+    def set_photo(self, path):
+        """Pasang foto di area FOTO. True bila foto berhasil dimuat."""
+        if path and os.path.isfile(path):
+            try:
+                self.photo_image.source = path
+                self.photo_image.reload()
+            except Exception:
+                self.photo_image.source = ""
+                self.photo_label.text = (
+                    "FOTO\n\n(foto gagal dimuat,\ncoba foto lain)")
+                return False
+            self.photo_label.text = ""
+            return True
+        self.photo_image.source = ""
+        self.photo_label.text = (
+            "FOTO\n\n(ketuk Pilih Foto dari Galeri\n"
+            "di atas untuk memasang foto)")
+        return False
 
     def update_from_form(self, form):
         self.name_label.text = _clean(form, "nama") or "Nama belum diisi"
@@ -204,7 +233,7 @@ class BantuCariApp(App):
 
     def _load_data(self):
         data = {"form": {}, "checklist": [False] * len(CHECKLIST_ITEMS),
-                "notes": []}
+                "notes": [], "photo_path": ""}
         try:
             with open(self._data_path(), encoding="utf-8") as handle:
                 stored = json.load(handle)
@@ -213,6 +242,8 @@ class BantuCariApp(App):
             if isinstance(stored.get("checklist"), list):
                 for idx, value in enumerate(stored["checklist"][:len(CHECKLIST_ITEMS)]):
                     data["checklist"][idx] = bool(value)
+            if isinstance(stored.get("photo_path"), str):
+                data["photo_path"] = stored["photo_path"]
             if isinstance(stored.get("notes"), list):
                 data["notes"] = [
                     note for note in stored["notes"]
@@ -252,6 +283,9 @@ class BantuCariApp(App):
         self.current_tab = "poster"
         self.clear_armed = False
         self.export_poster = None
+        self.photo_path = self.data.get("photo_path", "")
+        if self.photo_path and not os.path.isfile(self.photo_path):
+            self.photo_path = ""
         root = BoxLayout(orientation="vertical", padding=14, spacing=8)
         root.add_widget(Label(text="BantuCari", font_size="26sp", bold=True,
                               color=TEXT_WHITE, size_hint_y=None, height="40dp"))
@@ -298,6 +332,19 @@ class BantuCariApp(App):
             self.form_inputs[key] = entry
             panel.add_widget(entry)
 
+        photo_row = BoxLayout(orientation="horizontal", spacing=6,
+                              size_hint_y=None, height="52dp")
+        self.photo_button = _btn("Pilih Foto dari Galeri", TEAL, "52dp", "15sp")
+        self.photo_button.bind(on_release=lambda _b: self._on_pick_photo())
+        self.photo_clear_button = _btn("Hapus Foto", ROW_GREY, "52dp", "15sp")
+        self.photo_clear_button.bind(
+            on_release=lambda _b: self._on_clear_photo())
+        photo_row.add_widget(self.photo_button)
+        photo_row.add_widget(self.photo_clear_button)
+        panel.add_widget(photo_row)
+        self.photo_status = _wrap_label("", "14sp", TEXT_DIM)
+        panel.add_widget(self.photo_status)
+
         self.poster_button = _btn("Buat Poster + Simpan PNG", RED, "56dp")
         self.poster_button.bind(on_release=lambda _b: self._on_make_poster())
         panel.add_widget(self.poster_button)
@@ -305,6 +352,9 @@ class BantuCariApp(App):
         panel.add_widget(self.poster_status)
         self.poster = PosterPreview()
         self.poster.update_from_form(saved)
+        if getattr(self, "photo_path", ""):
+            if self.poster.set_photo(self.photo_path):
+                self.photo_status.text = "Foto terpasang dari pilihan sebelumnya."
         panel.add_widget(self.poster)
         return scroll
 
@@ -421,6 +471,8 @@ class BantuCariApp(App):
         self.export_poster = PosterPreview()
         self.export_poster.pos = (0, 0)
         self.export_poster.update_from_form(form)
+        if getattr(self, "photo_path", ""):
+            self.export_poster.set_photo(self.photo_path)
         Window.add_widget(self.export_poster)
         # Tunda 0,35 detik supaya layout/tekstur label selesai dulu.
         Clock.schedule_once(lambda _dt: self._export_poster(), 0.35)
@@ -440,10 +492,124 @@ class BantuCariApp(App):
             if getattr(self, "export_poster", None) is not None:
                 Window.remove_widget(self.export_poster)
                 self.export_poster = None
+        self.photo_path = self.data.get("photo_path", "")
+        if self.photo_path and not os.path.isfile(self.photo_path):
+            self.photo_path = ""
         self.poster_status.text = (
             f"Poster tersimpan sebagai PNG di penyimpanan aplikasi:\n{poster_path}\n"
-            "Untuk menyebar cepat, pakai teks di tab Broadcast. "
-            "Area foto masih penanda tempat di versi ini.")
+            "Untuk menyebar cepat, pakai teks di tab Broadcast"
+            + ("; foto sudah ikut di poster." if getattr(self, "photo_path", "")
+               else "; area foto masih kosong, pasang foto lewat "
+                    "Pilih Foto dari Galeri bila ada."))
+        return True
+
+    # --- foto dari galeri -------------------------------------------
+    def _photo_copy_path(self, source_path):
+        ext = os.path.splitext(source_path)[1].lower()
+        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+            ext = ".jpg"
+        folder = os.path.dirname(os.path.abspath(self._data_path()))
+        return os.path.join(folder, "foto-poster" + ext)
+
+    def _set_photo_from_path(self, source_path):
+        """Salin foto terpilih ke penyimpanan privat lalu pasang.
+
+        Mengembalikan True bila berhasil. Semua kegagalan (berkas
+        hilang, format aneh, izin) ditangani dengan pesan, bukan crash.
+        """
+        if not source_path or not os.path.isfile(source_path):
+            self.photo_status.text = (
+                "Foto tidak bisa dibaca dari galeri. Coba pilih foto lain, "
+                "atau lanjut tanpa foto dan kirim foto asli bersama "
+                "teks broadcast.")
+            return False
+        dest = self._photo_copy_path(source_path)
+        try:
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            if os.path.abspath(source_path) != os.path.abspath(dest):
+                shutil.copyfile(source_path, dest)
+        except OSError as exc:
+            self.photo_status.text = f"Foto gagal disalin: {exc}"
+            return False
+        if not self.poster.set_photo(dest):
+            self.photo_status.text = (
+                "Foto gagal dimuat (format tidak didukung?). "
+                "Coba foto JPG/PNG lain.")
+            return False
+        self.photo_path = dest
+        self.data["photo_path"] = dest
+        self._save_data()
+        self.photo_status.text = (
+            "Foto terpasang. Foto akan ikut di poster PNG yang dibuat.")
+        return True
+
+    def _on_photo_selected(self, selection):
+        # Callback plyer bisa datang dari thread UI Android; pindah ke
+        # thread utama Kivy lewat Clock.
+        def _apply(_dt):
+            if not selection:
+                self.photo_status.text = "Pemilihan foto dibatalkan."
+                return
+            self._set_photo_from_path(selection[0])
+        Clock.schedule_once(_apply, 0)
+
+    def _open_filechooser(self):
+        try:
+            from plyer import filechooser
+        except Exception:
+            self.photo_status.text = (
+                "Pemilih foto tidak tersedia di perangkat ini. "
+                "Poster tetap bisa dibuat; kirim foto asli bersama "
+                "teks broadcast dari galeri.")
+            return False
+        try:
+            filechooser.open_file(
+                on_selection=self._on_photo_selected,
+                filters=[["Gambar", "*.jpg", "*.jpeg", "*.png", "*.webp"]])
+        except TypeError:
+            try:
+                filechooser.open_file(on_selection=self._on_photo_selected)
+            except Exception as exc:
+                self.photo_status.text = f"Pemilih foto gagal dibuka: {exc}"
+                return False
+        except Exception as exc:
+            self.photo_status.text = f"Pemilih foto gagal dibuka: {exc}"
+            return False
+        self.photo_status.text = "Memilih foto dari galeri..."
+        return True
+
+    def _on_pick_photo(self):
+        # Di Android minta izin membaca gambar dulu (READ_MEDIA_IMAGES
+        # di Android 13+, READ_EXTERNAL_STORAGE di yang lebih lama).
+        # Bila izin ditolak pun pemilih sistem tetap dicoba; kegagalan
+        # membaca foto ditangani _set_photo_from_path tanpa crash.
+        try:
+            from android import api_version
+            from android.permissions import Permission, request_permissions
+        except Exception:
+            return self._open_filechooser()
+        try:
+            if api_version >= 33:
+                perm = getattr(Permission, "READ_MEDIA_IMAGES",
+                               "android.permission.READ_MEDIA_IMAGES")
+            else:
+                perm = getattr(Permission, "READ_EXTERNAL_STORAGE",
+                               "android.permission.READ_EXTERNAL_STORAGE")
+            request_permissions(
+                [perm],
+                lambda _perms, _results: Clock.schedule_once(
+                    lambda _dt: self._open_filechooser(), 0))
+            self.photo_status.text = "Meminta izin membaca foto..."
+            return True
+        except Exception:
+            return self._open_filechooser()
+
+    def _on_clear_photo(self):
+        self.photo_path = ""
+        self.data["photo_path"] = ""
+        self.poster.set_photo("")
+        self._save_data()
+        self.photo_status.text = "Foto dihapus dari poster."
         return True
 
     def _on_check(self, idx, value):

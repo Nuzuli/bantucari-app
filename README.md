@@ -6,9 +6,11 @@ siap salin untuk WhatsApp/Threads, dan catatan pencarian.
 
 ## Fitur
 - **Poster**: isi nama, umur, ciri-ciri, pakaian terakhir, terakhir
-  terlihat (tempat + waktu), dan kontak keluarga. Aplikasi membuat
-  pratinjau poster berkepala besar "ORANG HILANG" dan menyimpannya
-  sebagai PNG di penyimpanan aplikasi.
+  terlihat (tempat + waktu), dan kontak keluarga. Sejak v0.1.1 foto
+  orang hilang bisa dipilih dari galeri (tombol **Pilih Foto dari
+  Galeri**) dan ikut tergambar di poster. Aplikasi membuat pratinjau
+  poster berkepala besar "ORANG HILANG" dan menyimpannya sebagai PNG
+  di penyimpanan aplikasi.
 - **Langkah**: checklist yang tersimpan otomatis — polisi 110 /
   darurat 112, laporan orang hilang di Polsek/Polres terdekat (bawa
   foto + identitas), hubungi RS terdekat, sebar poster, catat info
@@ -26,10 +28,15 @@ siap salin untuk WhatsApp/Threads, dan catatan pencarian.
   tidak bisa menemukan orang secara otomatis. Ia hanya membantu
   keluarga membuat poster, mengikuti langkah, dan mencatat pencarian.
   Laporan resmi tetap ke polisi.
-- **Foto belum bisa dipilih di v0.1.0.** Poster menyediakan area foto
-  yang menonjol sebagai penanda tempat; pemilih foto dari galeri
-  direncanakan untuk versi berikutnya. Untuk sekarang, kirim foto
-  asli bersama teks broadcast dari galeri HP.
+- **Izin foto (v0.1.1).** Untuk memilih foto dari galeri aplikasi
+  meminta izin membaca gambar: `READ_MEDIA_IMAGES` di Android 13+
+  dan `READ_EXTERNAL_STORAGE` di Android yang lebih lama (di Android
+  13+ izin lama ini tidak berpengaruh). Itu satu-satunya izin yang
+  diminta — tetap tanpa INTERNET. Foto terpilih disalin ke
+  penyimpanan privat aplikasi dan hanya dipakai di poster; tidak
+  dikirim ke mana pun. Bila izin ditolak atau pemilih foto tidak
+  tersedia, aplikasi tetap jalan: poster dibuat tanpa foto dan foto
+  asli bisa dikirim bersama teks broadcast dari galeri.
 - **PNG poster tersimpan di penyimpanan aplikasi** (folder privat
   aplikasi), belum otomatis masuk galeri. Jalur penyebar tercepat di
   versi ini adalah teks broadcast + foto dari galeri.
