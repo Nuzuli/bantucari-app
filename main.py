@@ -1,10 +1,14 @@
-"""BantuCari — aplikasi Android (Kivy) v0.1.1.
+"""BantuCari — aplikasi Android (Kivy) v0.1.2.
 
 Membantu keluarga saat kerabat/teman hilang: buat poster orang
 hilang, checklist langkah, teks broadcast siap salin, dan catatan
 pencarian. 100% lokal/offline: tanpa izin INTERNET, tanpa akun,
 tanpa pelacakan orang lain. Semua data hanya tersimpan di HP ini.
 
+v0.1.2: perbaiki layout tab Poster — tombol Pilih/Hapus Foto tetap
+terlihat di atas area scroll dan area foto kosong tidak lagi
+menggambar kotak abu-abu yang menutupi tombol (latar di dalam
+RelativeLayout bergeser karena translasi kanvasnya).
 v0.1.1: foto orang hilang bisa dipilih dari galeri (plyer
 filechooser di Android) dan ikut tergambar di PNG poster. Bila
 pemilih foto tidak tersedia atau izin ditolak, aplikasi tetap jalan
@@ -35,7 +39,6 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
 from kivy.uix.image import Image as KivyImage
-from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
@@ -47,7 +50,6 @@ TEXT_WHITE = (1, 1, 1, 1)
 TEXT_DIM = (0.72, 0.72, 0.76, 1)
 TEXT_BLACK = (0.08, 0.08, 0.10, 1)
 POSTER_WHITE = (1, 1, 1, 1)
-PLACEHOLDER_GREY = (0.85, 0.86, 0.88, 1)
 
 FORM_FIELDS = [
     ("nama", "Nama lengkap", "Contoh: Budi Santoso", False),
@@ -171,17 +173,24 @@ class PosterPreview(BoxLayout):
         # Area foto: foto terpilih dari galeri tampil di sini dan ikut
         # tergambar saat poster diekspor ke PNG. Tanpa foto, area ini
         # penanda tempat bertuliskan FOTO.
-        photo_box = RelativeLayout(size_hint_y=None, height="230dp")
-        _paint_background(photo_box, PLACEHOLDER_GREY)
+        # JANGAN RelativeLayout + latar kanvas di sini: RelativeLayout
+        # menerjemahkan kanvas anaknya, sehingga Rectangle latar
+        # tergambar bergeser dari kotaknya dan menutupi tombol di
+        # atasnya (bug v0.1.1 di HP). Area foto kosong cukup teks
+        # FOTO di atas poster putih, tanpa kotak abu-abu; Image
+        # kosong dibuat tinggi 0 + transparan + nonaktif supaya
+        # tidak menggambar dan tidak menangkap sentuhan apa pun.
+        photo_box = BoxLayout(orientation="vertical", size_hint_y=None,
+                              height="230dp")
         self.photo_image = KivyImage(
             source="", allow_stretch=True, keep_ratio=True,
-            size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
+            size_hint_y=None, height=0, opacity=0, disabled=True)
         photo_box.add_widget(self.photo_image)
         self.photo_label = Label(
             text="FOTO\n\n(ketuk Pilih Foto dari Galeri\ndi atas untuk memasang foto)",
             font_size="17sp", bold=True, color=TEXT_BLACK,
             halign="center", valign="middle",
-            size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
+            size_hint_y=None, height="230dp")
         photo_box.add_widget(self.photo_label)
         self.add_widget(photo_box)
 
@@ -202,12 +211,24 @@ class PosterPreview(BoxLayout):
                 self.photo_image.reload()
             except Exception:
                 self.photo_image.source = ""
+                self.photo_image.height = 0
+                self.photo_image.opacity = 0
+                self.photo_label.height = "230dp"
+                self.photo_label.opacity = 1
                 self.photo_label.text = (
                     "FOTO\n\n(foto gagal dimuat,\ncoba foto lain)")
                 return False
+            self.photo_image.height = "230dp"
+            self.photo_image.opacity = 1
             self.photo_label.text = ""
+            self.photo_label.height = 0
+            self.photo_label.opacity = 0
             return True
         self.photo_image.source = ""
+        self.photo_image.height = 0
+        self.photo_image.opacity = 0
+        self.photo_label.height = "230dp"
+        self.photo_label.opacity = 1
         self.photo_label.text = (
             "FOTO\n\n(ketuk Pilih Foto dari Galeri\n"
             "di atas untuk memasang foto)")
@@ -319,6 +340,24 @@ class BantuCariApp(App):
         return root
 
     def _poster_screen(self):
+        # Tombol foto TETAP terlihat di atas area scroll (tidak ikut
+        # tergulir dan tidak bisa tertutup pratinjau poster), form +
+        # tombol buat poster + pratinjau di bawahnya bisa di-scroll.
+        screen = BoxLayout(orientation="vertical", spacing=8)
+        photo_row = BoxLayout(orientation="horizontal", spacing=6,
+                              size_hint_y=None, height="52dp")
+        self.photo_button = _btn("Pilih Foto dari Galeri", TEAL, "52dp", "15sp")
+        self.photo_button.bind(on_release=lambda _b: self._on_pick_photo())
+        self.photo_clear_button = _btn("Hapus Foto", ROW_GREY, "52dp", "15sp")
+        self.photo_clear_button.bind(
+            on_release=lambda _b: self._on_clear_photo())
+        photo_row.add_widget(self.photo_button)
+        photo_row.add_widget(self.photo_clear_button)
+        screen.add_widget(photo_row)
+        self.photo_status = _wrap_label("", "14sp", TEXT_DIM)
+        self.photo_status.height = 4  # kosong: jangan makan tempat
+        screen.add_widget(self.photo_status)
+
         scroll, panel = _scroll_panel()
         self.poster_scroll = scroll
         self.form_inputs = {}
@@ -332,19 +371,6 @@ class BantuCariApp(App):
             self.form_inputs[key] = entry
             panel.add_widget(entry)
 
-        photo_row = BoxLayout(orientation="horizontal", spacing=6,
-                              size_hint_y=None, height="52dp")
-        self.photo_button = _btn("Pilih Foto dari Galeri", TEAL, "52dp", "15sp")
-        self.photo_button.bind(on_release=lambda _b: self._on_pick_photo())
-        self.photo_clear_button = _btn("Hapus Foto", ROW_GREY, "52dp", "15sp")
-        self.photo_clear_button.bind(
-            on_release=lambda _b: self._on_clear_photo())
-        photo_row.add_widget(self.photo_button)
-        photo_row.add_widget(self.photo_clear_button)
-        panel.add_widget(photo_row)
-        self.photo_status = _wrap_label("", "14sp", TEXT_DIM)
-        panel.add_widget(self.photo_status)
-
         self.poster_button = _btn("Buat Poster + Simpan PNG", RED, "56dp")
         self.poster_button.bind(on_release=lambda _b: self._on_make_poster())
         panel.add_widget(self.poster_button)
@@ -356,7 +382,8 @@ class BantuCariApp(App):
             if self.poster.set_photo(self.photo_path):
                 self.photo_status.text = "Foto terpasang dari pilihan sebelumnya."
         panel.add_widget(self.poster)
-        return scroll
+        screen.add_widget(scroll)
+        return screen
 
     def _checklist_screen(self):
         scroll, panel = _scroll_panel()

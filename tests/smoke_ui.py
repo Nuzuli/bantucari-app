@@ -35,6 +35,44 @@ try:
     for _ in range(10):
         EventLoop.idle()
 
+    # Geometri tab Poster (regresi v0.1.1: kotak abu-abu area foto
+    # menutupi tombol Pilih Foto di HP): tombol foto harus terlihat
+    # di jendela, tidak tertutup widget lain di titik tengahnya,
+    # area foto kosong tidak menggambar apa pun, dan menekan tombol
+    # benar-benar menjalankan handler-nya.
+    for _ in range(10):
+        EventLoop.idle()
+    btn = app.photo_button
+    cx, cy = btn.to_window(*btn.center)
+    assert 0 <= cx <= Window.width and 0 <= cy <= Window.height, (cx, cy)
+    assert btn.width > 50 and btn.height > 30, btn.size
+    # Leluhur tombol memang memuat titik tengahnya; yang dilarang
+    # widget LAIN (mis. gambar/label poster) di atasnya. Kumpulkan
+    # leluhur dulu (parent Window menunjuk dirinya sendiri, jadi
+    # loop parent tanpa penjaga tidak pernah berhenti).
+    ancestors, node = set(), btn.parent
+    while node is not None and id(node) not in ancestors:
+        ancestors.add(id(node))
+        node = node.parent
+    covering = []
+    for widget in root.walk():
+        if widget is btn or widget in btn.children:
+            continue
+        if id(widget) in ancestors or getattr(widget, "opacity", 1) == 0:
+            continue
+        wx, wy = widget.to_window(*widget.pos)
+        if wx <= cx <= wx + widget.width and wy <= cy <= wy + widget.height:
+            covering.append(type(widget).__name__)
+    assert not covering, f"tombol Pilih Foto tertutup: {covering}"
+    assert app.poster.photo_image.height == 0
+    assert app.poster.photo_image.opacity == 0
+    assert app.poster.photo_image.disabled
+    # Pratinjau poster di bawah tombol foto (di dalam area scroll)
+    assert app.poster.to_window(*app.poster.pos)[1] < cy
+    btn.dispatch("on_release")
+    assert "tidak tersedia" in app.photo_status.text, app.photo_status.text
+    print("GEOMETRI OK: tombol Pilih Foto terlihat, tidak tertutup, handler jalan")
+
     # Form kosong: harus menolak dengan pesan, bukan crash
     assert app._on_make_poster() is False
     assert "Isi minimal" in app.poster_status.text, app.poster_status.text
@@ -144,6 +182,8 @@ try:
         assert json.load(handle)["photo_path"] == app.photo_path
     assert app._on_clear_photo() is True
     assert app.photo_path == "" and app.poster.photo_image.source == ""
+    assert app.poster.photo_image.height == 0
+    assert app.poster.photo_image.opacity == 0
     assert "FOTO" in app.poster.photo_label.text
     # Berkas foto yang tidak ada: gagal aman, bukan crash
     assert app._set_photo_from_path("/tidak/ada/foto.jpg") is False
