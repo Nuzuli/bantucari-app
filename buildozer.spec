@@ -19,7 +19,7 @@ source.include_exts = py,png,jpg,kv,atlas
 source.exclude_dirs = tests, .git, .github, venv, .venv
 
 # Versi aplikasi
-version = 0.1.2
+version = 0.1.3
 
 # Ikon aplikasi
 icon.filename = icon.png
@@ -54,9 +54,10 @@ fullscreen = 0
 android.permissions = READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
 
 # API level
-android.api = 33
-android.minapi = 21
-android.ndk_api = 21
+android.api = 36
+android.minapi = 26
+android.ndk_api = 26
+android.ndk = 29
 
 # Terima lisensi SDK secara otomatis (perlu untuk build di GitHub Actions)
 android.accept_sdk_license = True
@@ -69,11 +70,13 @@ android.accept_sdk_license = True
 # Buildozer menimpanya dengan versi uji coba.
 android.skip_update = True
 
-# Kunci python-for-android ke rilis stabil v2024.01.21 (Python 3.11,
-# Kivy 2.3.0). Tanpa kunci ini Buildozer mengambil cabang master
-# terbaru (Python 3.14) yang pip internalnya rusak dan membuat build
-# gagal di tahap install modul.
-p4a.branch = v2024.01.21
+# python-for-android cabang develop: syarat Play Store / 16 KB
+# (butuh Python 3.14 di workflow) + NDK 29 di atas (r28+ alignment
+# 16 KB bawaan). Dulu v2024.01.21 menghasilkan library 4 KB.
+p4a.branch = develop
+
+# Resep lokal (libthorvg tanpa loader png, lihat p4a-recipes/)
+p4a.local_recipes = ./p4a-recipes
 
 # Format artefak untuk build RELEASE: aab (Android App Bundle).
 # Play Store hanya menerima AAB, bukan APK. Token ini hanya berlaku
